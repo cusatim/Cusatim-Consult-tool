@@ -1,0 +1,1305 @@
+// Playbook Builder - Production Database Schema
+// Optimized for Neon PostgreSQL with 0.5GB limit
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Core User Management
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  email         String    @unique
+  name          String?
+  password      String?   // For email/password authentication
+  image         String?   // For OAuth profile images
+  emailVerified DateTime? // NextAuth requirement
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Owned organizations
+  ownedOrganizations Organization[] @relation("OrganizationOwner")
+  
+  // Member of organizations  
+  organizations OrganizationMember[]
+
+  // Owned documents
+  ownedDocuments Document[] @relation("DocumentOwner")
+  
+  // Collaborated documents
+  collaborations Collaboration[]
+
+  // Owned workstreams
+  ownedWorkstreams Workstream[] @relation("WorkstreamOwner")
+  
+  // Document versions created
+  createdVersions DocumentVersion[]
+
+  // Document permissions
+  documentPermissions DocumentPermission[] @relation("DocumentPermissions")
+  grantedPermissions  DocumentPermission[] @relation("GrantedPermissions")
+
+  // NextAuth.js relations
+  accounts Account[]
+  sessions Session[]
+
+  // Audit logs
+  auditLogs AuditLog[]
+
+  // Simplified user profile
+  userProfile UserProfile?
+
+  // Essential onboarding tracking (PHASE-1-READY: Complex models moved to comments)
+  onboardingCompleted Boolean @default(false)
+  firstTimeUser Boolean @default(true)
+  
+  // PHASE-1-READY: Complex onboarding models available when needed
+  // onboardingSessions OnboardingSession[]
+  // onboardingEvents OnboardingEvent[]
+  // milestoneAchievements MilestoneAchievement[]
+  // templatePreferences TemplatePreference[]
+  // templateRecommendations TemplateRecommendation[]
+  // onboardingVariants OnboardingVariant[]
+  // personaMappings PersonaMapping[]
+
+  // Performance indexes
+  @@index([email], map: "idx_users_email")
+  @@index([createdAt], map: "idx_users_created")
+  @@index([updatedAt], map: "idx_users_updated")
+  @@map("users")
+}
+
+// Organization/Workspace Management
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  ownerId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  // Relations
+  owner     User                   @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members   OrganizationMember[]
+  documents Document[]
+  workstreams Workstream[]
+
+  @@map("organizations")
+}
+
+// Organization membership with enhanced roles
+model OrganizationMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  organizationId String   @db.Uuid
+  role           OrgRole  @default(MEMBER)
+  joinedAt       DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  // Relations
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@map("organization_members")
+}
+
+// Document-level permissions for fine-grained access control
+model DocumentPermission {
+  id           String        @id @default(uuid()) @db.Uuid
+  userId       String        @db.Uuid
+  documentId   String        @db.Uuid
+  permission   DocPermission @default(VIEWER)
+  grantedBy    String        @db.Uuid
+  grantedAt    DateTime      @default(now())
+
+  // Relations
+  user     User     @relation("DocumentPermissions", fields: [userId], references: [id], onDelete: Cascade)
+  document Document @relation("DocumentPermissions", fields: [documentId], references: [id], onDelete: Cascade)
+  granter  User     @relation("GrantedPermissions", fields: [grantedBy], references: [id])
+
+  @@unique([userId, documentId])
+  @@index([userId])
+  @@index([documentId])
+  @@map("document_permissions")
+}
+
+// Core Document Entity - supports all document types
+model Document {
+  id             String     @id @default(uuid()) @db.Uuid
+  title          String     @db.VarChar(500)
+  description    String?    @db.Text
+  slug           String?    @unique @db.VarChar(100)
+  type           DocumentType
+  status         DocumentStatus @default(DRAFT)
+  isPublic       Boolean    @default(false)
+  content        Json?      @db.JsonB
+  progress       Int        @default(0)
+  ownerId        String     @db.Uuid
+  organizationId String?    @db.Uuid
+  tags           String[]   @default([])
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  deletedAt      DateTime?
+
+  // Relations
+  owner          User                   @relation("DocumentOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  organization   Organization?          @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  collaborations Collaboration[]
+  versions       DocumentVersion[]
+  permissions    DocumentPermission[]   @relation("DocumentPermissions")
+  questionnaireSessions QuestionnaireSession[]
+
+  // Performance indexes for common query patterns
+  @@index([ownerId])
+  @@index([organizationId])
+  @@index([status], map: "idx_documents_status")
+  @@index([type], map: "idx_documents_type")
+  @@index([isPublic, status], map: "idx_documents_public_status")
+  @@index([slug], map: "idx_documents_slug")
+  @@index([createdAt], map: "idx_documents_created")
+  @@index([updatedAt], map: "idx_documents_updated")
+  @@index([organizationId, status], map: "idx_documents_org_status")
+  @@index([ownerId, status], map: "idx_documents_owner_status")
+  @@index([isPublic, updatedAt], map: "idx_documents_public_updated")
+  @@map("documents")
+}
+
+// Document collaboration management
+model Collaboration {
+  id         String            @id @default(uuid()) @db.Uuid
+  userId     String            @db.Uuid
+  documentId String            @db.Uuid
+  role       CollaborationRole @default(VIEWER)
+  createdAt  DateTime          @default(now())
+
+  // Relations
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, documentId])
+  @@index([userId])
+  @@index([documentId])
+  @@map("collaborations")
+}
+
+// Document version history
+model DocumentVersion {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String   @db.Uuid
+  version    Int
+  content    Json     @db.JsonB
+  changes    String?  @db.Text
+  createdBy  String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  // Relations
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  creator  User     @relation(fields: [createdBy], references: [id])
+
+  @@unique([documentId, version])
+  @@map("document_versions")
+}
+
+// Workstream Management - separate from documents for specialized handling
+model Workstream {
+  id             String        @id @default(uuid()) @db.Uuid
+  title          String        @db.VarChar(500)
+  description    String?       @db.Text
+  status         WorkstreamStatus @default(DRAFT)
+  steps          Json          @default("[]") @db.JsonB
+  progress       Int           @default(0)
+  ownerId        String        @db.Uuid
+  organizationId String?       @db.Uuid
+  tags           String[]      @default([])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  // Relations
+  owner        User          @relation("WorkstreamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId])
+  @@index([organizationId])
+  @@map("workstreams")
+}
+
+// Enums
+enum DocumentType {
+  PLAYBOOK
+  WORKSTREAM
+  POLICY
+  STRATEGY
+}
+
+enum DocumentStatus {
+  DRAFT
+  REVIEW
+  ACTIVE
+  PUBLISHED
+  UPDATING
+  ARCHIVED
+}
+
+enum WorkstreamStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  ON_HOLD
+}
+
+enum CollaborationRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum DocPermission {
+  OWNER
+  EDITOR
+  COMMENTER
+  VIEWER
+}
+
+// NextAuth.js Models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String   @db.Uuid
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verificationtokens")
+}
+
+// Security audit logging
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @db.Uuid
+  action     String   @db.VarChar(100)
+  resource   String   @db.VarChar(100)
+  resourceId String?  @db.Uuid
+  ip         String?  @db.VarChar(45)
+  userAgent  String?  @db.Text
+  success    Boolean  @default(true)
+  error      String?  @db.Text
+  metadata   Json?    @db.JsonB
+  timestamp  DateTime @default(now())
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([timestamp])
+  @@index([success])
+  @@map("audit_logs")
+}
+
+// AI Questionnaire Models - Phase 1A
+
+// Simplified User Profile - Essential fields only
+model UserProfile {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @db.Uuid  
+  industry         String?
+  role             String?
+  organizationSize String?
+  techComfortLevel Int?     @default(5)
+  completedSteps   String[] @default([])
+  preferences      Json?    @db.JsonB
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // PHASE-1-READY: Complex questionnaire sessions available when needed
+  // questionnaireSessions QuestionnaireSession[]
+  
+  @@index([userId])
+  @@map("user_profiles")
+}
+
+// AI-Generated Questions with metadata
+model Question {
+  id           String           @id @default(uuid()) @db.Uuid
+  text         String           @db.Text
+  type         QuestionType
+  category     String?          @db.VarChar(100)
+  aiPrompt     String?          @db.Text // The prompt used to generate this question
+  dependencies Json?            @db.JsonB // Question dependencies and conditions
+  metadata     Json?            @db.JsonB // Additional metadata
+  order        Int?
+  required     Boolean          @default(false)
+  active       Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  // Relations
+  responses    QuestionResponse[]
+  templateQuestions TemplateQuestion[]
+
+  @@index([type])
+  @@index([category])
+  @@index([active])
+  @@map("questions")
+}
+
+// Questionnaire Session with AI Context
+model QuestionnaireSession {
+  id              String           @id @default(uuid()) @db.Uuid
+  userProfileId   String           @db.Uuid
+  documentId      String?          @db.Uuid // Optional link to resulting document
+  status          SessionStatus    @default(IN_PROGRESS)
+  currentQuestionIndex Int         @default(0)
+  totalQuestions  Int?
+  completionRate  Float           @default(0)
+  aiContext       Json            @db.JsonB // Preserved AI context across session
+  sessionMetadata Json?           @db.JsonB // Additional session data
+  startedAt       DateTime        @default(now())
+  completedAt     DateTime?
+  updatedAt       DateTime        @updatedAt
+
+  // Relations
+  userProfile     UserProfile      @relation(fields: [userProfileId], references: [id], onDelete: Cascade)
+  document        Document?        @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  responses       QuestionResponse[]
+  aiInteractions  AIInteraction[]
+
+  @@index([userProfileId])
+  @@index([status])
+  @@index([startedAt])
+  @@map("questionnaire_sessions")
+}
+
+// Question Responses tracking
+model QuestionResponse {
+  id         String               @id @default(uuid()) @db.Uuid
+  sessionId  String               @db.Uuid
+  questionId String               @db.Uuid
+  response   Json                 @db.JsonB // Flexible response format
+  confidence Float?               // AI confidence in understanding response
+  metadata   Json?                @db.JsonB
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  // Relations
+  session    QuestionnaireSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question   Question             @relation(fields: [questionId], references: [id])
+
+  @@unique([sessionId, questionId])
+  @@index([sessionId])
+  @@index([questionId])
+  @@map("question_responses")
+}
+
+// AI Prompt Templates with versioning
+model AIPromptTemplate {
+  id          String             @id @default(uuid()) @db.Uuid
+  name        String             @unique @db.VarChar(200)
+  category    String             @db.VarChar(100)
+  template    String             @db.Text
+  variables   String[]           @default([]) // List of variable names
+  conditions  Json?              @db.JsonB // Conditional logic for template
+  version     String             @db.VarChar(20)
+  isActive    Boolean            @default(true)
+  testGroup   String?            @db.VarChar(50) // For A/B testing
+  performance Json?              @db.JsonB // Performance metrics
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  // Relations
+  templateQuestions TemplateQuestion[]
+  aiInteractions   AIInteraction[]
+
+  @@index([name])
+  @@index([category])
+  @@index([isActive])
+  @@index([testGroup])
+  @@map("ai_prompt_templates")
+}
+
+// Link between templates and questions
+model TemplateQuestion {
+  id         String           @id @default(uuid()) @db.Uuid
+  templateId String           @db.Uuid
+  questionId String           @db.Uuid
+  order      Int
+
+  // Relations
+  template   AIPromptTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  question   Question         @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, questionId])
+  @@index([templateId])
+  @@index([questionId])
+  @@map("template_questions")
+}
+
+// AI Interaction logging for analysis
+model AIInteraction {
+  id           String               @id @default(uuid()) @db.Uuid
+  sessionId    String               @db.Uuid
+  templateId   String?              @db.Uuid
+  prompt       String               @db.Text
+  response     String               @db.Text
+  model        String               @db.VarChar(50)
+  tokens       Int?
+  latencyMs    Int?
+  cost         Float?
+  metadata     Json?                @db.JsonB
+  createdAt    DateTime             @default(now())
+
+  // Relations
+  session      QuestionnaireSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  template     AIPromptTemplate?    @relation(fields: [templateId], references: [id])
+
+  @@index([sessionId])
+  @@index([templateId])
+  @@index([createdAt])
+  @@map("ai_interactions")
+}
+
+// Extended Enums for AI Features
+enum QuestionType {
+  TEXT
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  SCALE
+  BOOLEAN
+  DATE
+  NUMBER
+  FILE_UPLOAD
+  MATRIX
+  RANKING
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  PAUSED
+  COMPLETED
+  ABANDONED
+  ERROR
+}
+
+// ============================================================================
+// PHASE-1-READY: ONBOARDING SYSTEM MODELS - Available for Future Activation
+// ============================================================================
+
+// PHASE-1-READY: Onboarding Flow Definitions - Core business logic for onboarding sequences
+// model OnboardingFlow {
+//   id               String              @id @default(uuid()) @db.Uuid
+//   name             String              @db.VarChar(100) // "Standard Onboarding", "Executive Fast Track"
+//   slug             String              @unique @db.VarChar(100) // "standard", "executive-fast-track"
+//   flowType         OnboardingFlowType
+//   version          String              @db.VarChar(20) // "v1.0", "v1.1" for A/B testing
+//   isActive         Boolean             @default(true)
+//   
+//   // Flow configuration
+//   description      String?             @db.Text
+//   targetPersonas   PersonaType[]       @default([])
+//   estimatedMinutes Int?                // Expected completion time
+//   difficultyLevel  Int                 @default(1) // 1-5 scale
+//   
+//   // Success criteria
+//   successMetrics   Json                @db.JsonB // Completion rate targets, time thresholds
+//   prerequisites    Json?               @db.JsonB // Required conditions before starting
+//   
+//   // A/B testing
+//   testGroup        String?             @db.VarChar(50) // "control", "variant-a"
+//   testWeight       Float               @default(1.0) // Traffic allocation weight
+//   
+//   // Flow metadata
+//   metadata         Json                @default("{}") @db.JsonB
+//   
+//   // Lifecycle
+//   publishedAt      DateTime?
+//   deprecatedAt     DateTime?
+//   createdAt        DateTime            @default(now())
+//   updatedAt        DateTime            @updatedAt
+//
+//   // Relations
+//   steps            OnboardingStep[]
+//   userSessions     OnboardingSession[]
+//   analytics        OnboardingFlowAnalytics[]
+//   funnelAnalytics  OnboardingFunnelAnalytics[]
+//   personaMappings  PersonaMapping[]
+//
+//   @@index([flowType])
+//   @@index([isActive])
+//   @@index([testGroup])
+//   @@index([publishedAt])
+//   @@map("onboarding_flows")
+// }
+
+// PHASE-1-READY: Onboarding Step Definitions - Individual steps with dependencies and business logic
+// model OnboardingStep {
+  id               String              @id @default(uuid()) @db.Uuid
+  flowId           String              @db.Uuid
+  stepKey          String              @db.VarChar(100) // "welcome", "profile-setup", "first-document"
+  name             String              @db.VarChar(200)
+  description      String?             @db.Text
+  
+  // Step ordering and dependencies
+  order            Int                 // Order within flow
+  parentStepId     String?             @db.Uuid // For sub-steps or branching
+  dependencies     String[]            @default([]) // Step keys that must be completed first
+  
+  // Step behavior
+  stepType         OnboardingStepType
+  isRequired       Boolean             @default(true)
+  canSkip          Boolean             @default(false)
+  canRetry         Boolean             @default(true)
+  
+  // Content configuration
+  contentConfig    Json                @db.JsonB // UI configuration, copy, etc.
+  validationRules  Json?               @db.JsonB // Rules for step completion
+  personalization  Json?               @db.JsonB // Persona-based content variations
+  
+  // Transition logic
+  successConditions Json?              @db.JsonB // Conditions for successful completion
+  skipConditions   Json?               @db.JsonB // Conditions allowing skip
+  nextStepLogic    Json?               @db.JsonB // Branching logic for next step
+  
+  // Help and guidance
+  helpContent      String?             @db.Text
+  tooltips         Json?               @db.JsonB
+  troubleshooting  Json?               @db.JsonB
+  
+  // Timing
+  estimatedMinutes Int?                // Expected time to complete
+  maxIdleMinutes   Int?                // Max idle time before abandonment
+  
+  // Metadata
+  metadata         Json                @default("{}") @db.JsonB
+  isActive         Boolean             @default(true)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  // Relations
+  flow             OnboardingFlow      @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  parentStep       OnboardingStep?     @relation("StepHierarchy", fields: [parentStepId], references: [id])
+  childSteps       OnboardingStep[]    @relation("StepHierarchy")
+  progressRecords  OnboardingProgress[]
+  stepAnalytics    OnboardingStepAnalytics[]
+  events           OnboardingEvent[]
+  currentSessions  OnboardingSession[] @relation("CurrentStep")
+
+  @@unique([flowId, stepKey]) // Unique step key within each flow
+  @@unique([flowId, order])   // Unique order within each flow
+  @@index([flowId])
+  @@index([stepKey])
+  @@index([stepType])
+  @@index([order])
+  @@index([parentStepId])
+  @@map("onboarding_steps")
+}
+
+// User Onboarding Sessions - Track individual user journeys through flows
+model OnboardingSession {
+  id               String              @id @default(uuid()) @db.Uuid
+  userId           String              @db.Uuid
+  flowId           String              @db.Uuid
+  
+  // Session state
+  status           OnboardingSessionStatus @default(IN_PROGRESS)
+  currentStepId    String?             @db.Uuid
+  currentStepKey   String?             @db.VarChar(100) // Denormalized for performance
+  
+  // Progress tracking
+  completedSteps   Int                 @default(0)
+  totalSteps       Int                 @default(0)
+  progressPercent  Float               @default(0) // 0-100
+  
+  // Personalization context
+  assignedPersona  PersonaType?
+  personaConfidence Float?              // 0-1 confidence in persona assignment
+  dynamicConfig    Json                @default("{}") @db.JsonB // Runtime configuration
+  
+  // Session metrics
+  timeSpentSeconds Int                 @default(0)
+  interactionCount Int                 @default(0)
+  errorCount       Int                 @default(0)
+  helpRequestCount Int                 @default(0)
+  
+  // Flow entry context
+  entryPoint       String?             @db.VarChar(100) // Where user started onboarding
+  referrer         String?             @db.VarChar(500)
+  utmData          Json?               @db.JsonB
+  
+  // Completion tracking
+  firstValueAchievedAt DateTime?
+  keyMilestonesReached String[]         @default([])
+  
+  // Session metadata
+  metadata         Json                @default("{}") @db.JsonB
+  
+  // Timestamps
+  startedAt        DateTime            @default(now())
+  lastActiveAt     DateTime            @default(now())
+  completedAt      DateTime?
+  abandonedAt      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  // Relations
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  flow             OnboardingFlow      @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  currentStep      OnboardingStep?     @relation("CurrentStep", fields: [currentStepId], references: [id])
+  progressRecords  OnboardingProgress[]
+  events           OnboardingEvent[]
+  milestoneAchievements MilestoneAchievement[]
+  templateRecommendations TemplateRecommendation[]
+
+  @@unique([userId, flowId]) // One active session per user per flow
+  @@index([userId])
+  @@index([flowId])
+  @@index([status])
+  @@index([currentStepId])
+  @@index([assignedPersona])
+  @@index([startedAt])
+  @@index([lastActiveAt])
+  @@map("onboarding_sessions")
+}
+
+// Detailed Progress Tracking - Individual step completions with validation
+model OnboardingProgress {
+  id               String              @id @default(uuid()) @db.Uuid
+  sessionId        String              @db.Uuid
+  stepId           String              @db.Uuid
+  
+  // Progress state
+  status           OnboardingProgressStatus @default(NOT_STARTED)
+  attemptCount     Int                 @default(0)
+  validationsPassed Int                @default(0)
+  validationsTotal Int                 @default(0)
+  
+  // Completion data
+  completionData   Json?               @db.JsonB // Data captured during step completion
+  validationResults Json?              @db.JsonB // Results of validation checks
+  errorMessages    String[]            @default([])
+  
+  // Timing metrics
+  timeSpentSeconds Int                 @default(0)
+  firstViewedAt    DateTime?
+  lastInteractionAt DateTime?
+  
+  // Skip/retry logic
+  skipReason       String?             @db.VarChar(200)
+  retryCount       Int                 @default(0)
+  
+  // Metadata
+  metadata         Json                @default("{}") @db.JsonB
+  
+  // Timestamps
+  startedAt        DateTime?
+  completedAt      DateTime?
+  skippedAt        DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  // Relations
+  session          OnboardingSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  step             OnboardingStep      @relation(fields: [stepId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, stepId]) // One progress record per session per step
+  @@index([sessionId])
+  @@index([stepId])
+  @@index([status])
+  @@index([completedAt])
+  @@map("onboarding_progress")
+}
+
+// Enhanced Event Tracking - Detailed analytics with proper relationships
+model OnboardingEvent {
+  id               String              @id @default(uuid()) @db.Uuid
+  userId           String              @db.Uuid
+  sessionId        String?             @db.Uuid
+  stepId           String?             @db.Uuid
+  
+  // Event details
+  eventType        OnboardingEventType
+  action           String              @db.VarChar(100) // clicked, viewed, completed, skipped, etc.
+  stepKey          String?             @db.VarChar(100) // Denormalized step key for queries
+  
+  // Context data
+  pagePath         String?             @db.VarChar(500)
+  referrer         String?             @db.VarChar(500)
+  userAgent        String?             @db.Text
+  browserSessionId String?             @db.VarChar(100)
+  
+  // Event payload
+  eventData        Json?               @db.JsonB // Specific data for this event
+  validationResults Json?              @db.JsonB // If event includes validation
+  
+  // Performance metrics
+  loadTimeMs       Int?                // Page/component load time
+  interactionDelay Int?                // Time before user interaction
+  renderTimeMs     Int?                // Time to render step content
+  
+  // Error tracking
+  errorType        String?             @db.VarChar(100)
+  errorMessage     String?             @db.Text
+  errorStack       String?             @db.Text
+  
+  // Funnel analysis
+  sequencePosition Int?                // Position in sequence for funnel analysis
+  previousStepKey  String?             @db.VarChar(100)
+  nextStepKey      String?             @db.VarChar(100)
+  
+  // Additional context
+  metadata         Json                @default("{}") @db.JsonB
+  timestamp        DateTime            @default(now())
+
+  // Relations
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session          OnboardingSession?  @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  step             OnboardingStep?     @relation(fields: [stepId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([sessionId])
+  @@index([stepId])
+  @@index([eventType])
+  @@index([stepKey])
+  @@index([timestamp])
+  @@index([userId, eventType])
+  @@index([sessionId, sequencePosition])
+  @@index([eventType, stepKey])
+  @@index([timestamp, eventType]) // For time-series analytics
+  @@map("onboarding_events")
+}
+
+// Template preferences for personalization
+model TemplatePreference {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  
+  // Template categorization
+  category     String   @db.VarChar(100) // industry, role, use-case
+  subcategory  String?  @db.VarChar(100)
+  tags         String[] @default([])
+  
+  // Preference metrics
+  interestLevel Int     @default(5) // 1-10 scale
+  usageCount    Int     @default(0)
+  lastUsedAt    DateTime?
+  
+  // Template metadata
+  templateData Json    @default("{}") @db.JsonB
+  
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category, subcategory])
+  @@index([userId])
+  @@index([category])
+  @@index([interestLevel])
+  @@map("template_preferences")
+}
+
+// Enhanced Milestone Achievement Tracking with Flow Context
+model MilestoneAchievement {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @db.Uuid
+  sessionId        String?           @db.Uuid
+  milestoneType    MilestoneType
+  
+  // Achievement details
+  title            String            @db.VarChar(200)
+  description      String?           @db.Text
+  value            Float?            // Quantified value if applicable
+  points           Int               @default(0) // Gamification points
+  
+  // Context
+  relatedEntityId  String?           @db.Uuid // Document, workstream, etc.
+  relatedEntityType String?          @db.VarChar(50)
+  triggerStepId    String?           @db.Uuid // Step that triggered this milestone
+  triggerEventId   String?           @db.Uuid // Specific event that triggered it
+  
+  // Journey metrics
+  timeToAchieve    Int?              // Seconds from signup to achievement
+  stepCount        Int?              // Number of steps taken to achieve
+  onboardingDay    Int?              // Day of onboarding when achieved
+  
+  // Value tracking
+  businessValue    Float?            // Estimated business value realized
+  confidenceScore  Float?            // Confidence in value measurement (0-1)
+  
+  // Metadata
+  metadata         Json              @default("{}") @db.JsonB
+  achievedAt       DateTime          @default(now())
+
+  // Relations
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session          OnboardingSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([sessionId])
+  @@index([milestoneType])
+  @@index([achievedAt])
+  @@index([userId, milestoneType])
+  @@index([timeToAchieve]) // For time-to-value analysis
+  @@map("milestone_achievements")
+}
+
+// ============================================================================
+// PERSONALIZATION ENGINE MODELS
+// ============================================================================
+
+// Persona to Flow Mapping - Connect user personas to optimal onboarding flows
+model PersonaMapping {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @db.Uuid
+  personaType      PersonaType
+  
+  // Mapping configuration
+  recommendedFlowId String           @db.Uuid
+  confidence       Float             @default(0.5) // 0-1 confidence in persona assignment
+  assignmentMethod PersonaAssignmentMethod // How persona was determined
+  
+  // Supporting data
+  assessmentScores Json              @db.JsonB // Scores that led to assignment
+  behaviorPatterns Json?             @db.JsonB // Observed behavior patterns
+  explicitChoices  Json?             @db.JsonB // User's explicit preferences
+  
+  // Validation and refinement
+  isValidated      Boolean           @default(false)
+  validationSource String?           @db.VarChar(100)
+  refinementCount  Int               @default(0)
+  
+  // Effectiveness tracking
+  flowCompletionRate Float?          // Success rate with recommended flow
+  timeToFirstValue  Int?             // Time to achieve first value (seconds)
+  
+  // Metadata
+  metadata         Json              @default("{}") @db.JsonB
+  
+  // Timestamps
+  assignedAt       DateTime          @default(now())
+  validatedAt      DateTime?
+  lastRefinedAt    DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  // Relations
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recommendedFlow  OnboardingFlow    @relation(fields: [recommendedFlowId], references: [id])
+
+  @@unique([userId, personaType])
+  @@index([personaType])
+  @@index([recommendedFlowId])
+  @@index([confidence])
+  @@index([assignmentMethod])
+  @@map("persona_mappings")
+}
+
+// Template Recommendations Based on Profile and Progress
+model TemplateRecommendation {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @db.Uuid
+  sessionId        String?           @db.Uuid
+  
+  // Recommendation details
+  templateCategory String            @db.VarChar(100)
+  templateType     String            @db.VarChar(100)
+  templateData     Json              @db.JsonB
+  
+  // Recommendation scoring
+  relevanceScore   Float             // 0-1 how relevant to user's profile
+  urgencyScore     Float             // 0-1 how urgent/time-sensitive
+  confidenceScore  Float             // 0-1 confidence in recommendation
+  
+  // Personalization factors
+  personaMatch     Float             // How well template matches persona
+  progressMatch    Float             // How well template fits progress stage
+  goalAlignment    Float             // How well template aligns with goals
+  
+  // Recommendation context
+  triggerEvent     String?           @db.VarChar(100) // What triggered this recommendation
+  contextData      Json?             @db.JsonB
+  
+  // User interaction
+  isPresented      Boolean           @default(false)
+  presentedAt      DateTime?
+  isAccepted       Boolean           @default(false)
+  acceptedAt       DateTime?
+  feedbackScore    Int?              // 1-5 rating from user
+  
+  // Effectiveness tracking
+  usageOutcome     Json?             @db.JsonB // How user actually used template
+  valueGenerated   Float?            // Measured value from using template
+  
+  // Metadata
+  metadata         Json              @default("{}") @db.JsonB
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  // Relations
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session          OnboardingSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([sessionId])
+  @@index([templateCategory])
+  @@index([relevanceScore])
+  @@index([isPresented])
+  @@index([isAccepted])
+  @@map("template_recommendations")
+}
+
+// ============================================================================
+// ANALYTICS AND PERFORMANCE MODELS
+// ============================================================================
+
+// Pre-computed Flow Analytics for Performance
+model OnboardingFlowAnalytics {
+  id               String            @id @default(uuid()) @db.Uuid
+  flowId           String            @db.Uuid
+  
+  // Time period for aggregation
+  periodStart      DateTime
+  periodEnd        DateTime
+  aggregationType  AnalyticsAggregationType // HOURLY, DAILY, WEEKLY, MONTHLY
+  
+  // Core metrics
+  sessionsStarted  Int               @default(0)
+  sessionsCompleted Int              @default(0)
+  sessionsAbandoned Int              @default(0)
+  completionRate   Float             @default(0) // 0-100%
+  
+  // Time metrics
+  avgTimeToComplete Int?             // Average completion time in seconds
+  medianTimeToComplete Int?          // Median completion time
+  p95TimeToComplete Int?             // 95th percentile completion time
+  
+  // Drop-off analysis
+  mostCommonDropoffStep String?      @db.VarChar(100)
+  dropoffRate       Float            @default(0) // 0-100%
+  
+  // User segments
+  completionByPersona Json           @db.JsonB // Completion rates by persona
+  timeToValueByPersona Json          @db.JsonB // Time to value by persona
+  
+  // Quality metrics
+  avgHelpRequests   Float            @default(0)
+  avgErrorRate      Float            @default(0)
+  userSatisfaction  Float?           // Average satisfaction score
+  
+  // Business impact
+  firstValueAchieved Int             @default(0) // Users who achieved first value
+  avgTimeToFirstValue Int?           // Average time to first value
+  revenueAttribution Float?          // Revenue attributed to this flow
+  
+  // Metadata
+  metadata         Json              @default("{}") @db.JsonB
+  computedAt       DateTime          @default(now())
+  createdAt        DateTime          @default(now())
+
+  // Relations
+  flow             OnboardingFlow    @relation(fields: [flowId], references: [id], onDelete: Cascade)
+
+  @@unique([flowId, periodStart, aggregationType])
+  @@index([flowId])
+  @@index([periodStart])
+  @@index([aggregationType])
+  @@index([completionRate])
+  @@map("onboarding_flow_analytics")
+}
+
+// Step-level Analytics for Detailed Optimization
+model OnboardingStepAnalytics {
+  id               String            @id @default(uuid()) @db.Uuid
+  stepId           String            @db.Uuid
+  
+  // Time period for aggregation
+  periodStart      DateTime
+  periodEnd        DateTime
+  aggregationType  AnalyticsAggregationType
+  
+  // Step engagement metrics
+  viewCount        Int               @default(0)
+  startCount       Int               @default(0)
+  completionCount  Int               @default(0)
+  skipCount        Int               @default(0)
+  
+  // Performance metrics
+  avgTimeOnStep    Int               @default(0) // Seconds
+  avgRetryCount    Float             @default(0)
+  errorRate        Float             @default(0)
+  helpRequestRate  Float             @default(0)
+  
+  // Conversion metrics
+  stepConversionRate Float           @default(0) // View -> Complete
+  nextStepConversionRate Float       @default(0) // Complete -> Start Next
+  
+  // Exit analysis
+  exitRate         Float             @default(0) // Users who exit after this step
+  commonExitReasons String[]         @default([])
+  
+  // User experience metrics
+  avgLoadTime      Int?              // Milliseconds
+  avgInteractionDelay Int?           // Time before first interaction
+  satisfactionScore Float?           // Average satisfaction for this step
+  
+  // A/B testing metrics
+  variantPerformance Json?           @db.JsonB // Performance by variant
+  
+  // Metadata
+  metadata         Json              @default("{}") @db.JsonB
+  computedAt       DateTime          @default(now())
+  createdAt        DateTime          @default(now())
+
+  // Relations
+  step             OnboardingStep    @relation(fields: [stepId], references: [id], onDelete: Cascade)
+
+  @@unique([stepId, periodStart, aggregationType])
+  @@index([stepId])
+  @@index([periodStart])
+  @@index([aggregationType])
+  @@index([stepConversionRate])
+  @@map("onboarding_step_analytics")
+}
+
+// Funnel Analysis for Step Sequence Optimization
+model OnboardingFunnelAnalytics {
+  id               String            @id @default(uuid()) @db.Uuid
+  flowId           String            @db.Uuid
+  
+  // Funnel configuration
+  funnelSteps      String[]          @default([]) // Ordered step keys in funnel
+  periodStart      DateTime
+  periodEnd        DateTime
+  
+  // Funnel metrics
+  funnelData       Json              @db.JsonB // Step-by-step conversion data
+  overallConversion Float            @default(0) // End-to-end conversion rate
+  
+  // Drop-off analysis
+  biggestDropStep  String?           @db.VarChar(100)
+  biggestDropRate  Float             @default(0)
+  dropoffReasons   Json              @db.JsonB
+  
+  // Segment analysis
+  conversionByPersona Json           @db.JsonB
+  conversionBySource Json?           @db.JsonB // By traffic source
+  
+  // Performance insights
+  optimizationOpportunities Json?    @db.JsonB
+  recommendedChanges Json?           @db.JsonB
+  
+  // Metadata
+  metadata         Json              @default("{}") @db.JsonB
+  computedAt       DateTime          @default(now())
+  createdAt        DateTime          @default(now())
+
+  // Relations
+  flow             OnboardingFlow    @relation(fields: [flowId], references: [id], onDelete: Cascade)
+
+  @@index([flowId])
+  @@index([periodStart])
+  @@index([overallConversion])
+  @@map("onboarding_funnel_analytics")
+}
+
+// A/B test variant tracking for onboarding optimization
+model OnboardingVariant {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @db.Uuid
+  
+  // Test configuration
+  testName         String   @db.VarChar(100)
+  variantName      String   @db.VarChar(100)
+  variantConfig    Json     @db.JsonB // Variant-specific configuration
+  
+  // Assignment tracking
+  assignedAt       DateTime @default(now())
+  isActive         Boolean  @default(true)
+  
+  // Results tracking
+  conversionEvents String[] @default([]) // Events that indicate conversion
+  
+  // Relations
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, testName]) // One variant per user per test
+  @@index([testName])
+  @@index([variantName])
+  @@index([assignedAt])
+  @@map("onboarding_variants")
+}
+
+// ============================================================================
+// ONBOARDING ENUMS
+// ============================================================================
+
+enum OnboardingFlowType {
+  STANDARD        // Default onboarding flow
+  EXECUTIVE       // Executive/leadership focused
+  TECHNICAL       // Technical team focused  
+  QUICK_START     // Abbreviated flow for experienced users
+  GUIDED_DEMO     // Demo-first approach
+}
+
+enum PersonaType {
+  PROCESS_OPTIMIZER    // Focused on optimizing existing processes
+  TEAM_BUILDER        // Building team processes from scratch  
+  COMPLIANCE_MANAGER  // Compliance and governance focused
+  GROWTH_SCALER      // Scaling operations rapidly
+  EFFICIENCY_SEEKER  // Looking for operational efficiency
+  INNOVATION_DRIVER  // Driving process innovation
+}
+
+enum OnboardingEventType {
+  STEP_VIEWED         // User viewed a step
+  STEP_STARTED        // User started interacting with step
+  STEP_COMPLETED      // User completed a step
+  STEP_SKIPPED        // User skipped a step
+  FLOW_STARTED        // User started onboarding flow
+  FLOW_COMPLETED      // User completed entire flow
+  FLOW_ABANDONED      // User abandoned the flow
+  ERROR_ENCOUNTERED   // User hit an error
+  HELP_REQUESTED      // User requested help/support
+  FEEDBACK_SUBMITTED  // User submitted feedback
+  CTA_CLICKED         // User clicked call-to-action
+  TEMPLATE_SELECTED   // User selected a template
+  PREFERENCE_SET      // User set a preference
+  MILESTONE_ACHIEVED  // User achieved a milestone
+}
+
+enum MilestoneType {
+  FIRST_LOGIN         // User's first successful login
+  PROFILE_COMPLETED   // User completed their profile
+  FIRST_DOCUMENT_CREATED // User created their first document
+  FIRST_DOCUMENT_PUBLISHED // User published their first document
+  FIRST_COLLABORATION  // User collaborated on a document
+  FIRST_TEMPLATE_USED  // User used a template
+  FIRST_WORKFLOW_COMPLETED // User completed a workflow
+  TEAM_INVITED         // User invited team members
+  INTEGRATION_CONNECTED // User connected an integration
+  VALUE_REALIZED       // User achieved measurable value
+}
+
+enum ProcessMaturityLevel {
+  AD_HOC              // Processes are informal and ad-hoc
+  BASIC_DOCUMENTATION // Basic documentation exists
+  STANDARDIZED        // Processes are standardized
+  OPTIMIZED          // Processes are optimized and measured
+  ADAPTIVE           // Processes continuously improve
+}
+
+enum CommunicationStyle {
+  DIRECT             // Prefer direct, concise communication
+  DETAILED           // Prefer detailed explanations
+  VISUAL             // Prefer visual aids and diagrams
+  COLLABORATIVE      // Prefer interactive, collaborative approach
+}
+
+enum LearningPreference {
+  HANDS_ON           // Learn by doing
+  GUIDED_TUTORIAL    // Step-by-step guidance
+  SELF_EXPLORATION   // Explore independently
+  VIDEO_BASED        // Prefer video content
+  DOCUMENTATION      // Prefer written documentation
+}
+
+// ============================================================================
+// NEW ONBOARDING ENUMS
+// ============================================================================
+
+enum OnboardingStepType {
+  WELCOME            // Welcome/introduction step
+  PROFILE_SETUP      // User profile configuration
+  GOAL_SETTING       // Goal and objective setting
+  TUTORIAL           // Interactive tutorial step
+  DEMONSTRATION      // Product demonstration
+  PRACTICE           // Hands-on practice activity
+  VALIDATION         // Validation or verification step
+  CHOICE_SELECTION   // User makes a choice/selection
+  TEMPLATE_SELECTION // Template or starting point selection
+  INTEGRATION_SETUP  // Third-party integration setup
+  TEAM_INVITATION    // Invite team members
+  CUSTOMIZATION      // Customize interface/preferences
+  COMPLETION         // Flow completion step
+  MILESTONE_CELEBRATION // Celebrate achievement
+  FEEDBACK_COLLECTION // Collect user feedback
+}
+
+enum OnboardingSessionStatus {
+  NOT_STARTED        // Session created but not started
+  IN_PROGRESS        // User actively progressing
+  PAUSED             // User paused/idle
+  COMPLETED          // Successfully completed flow
+  ABANDONED          // User abandoned the flow
+  EXPIRED            // Session expired due to inactivity
+  ERROR              // Error state
+}
+
+enum OnboardingProgressStatus {
+  NOT_STARTED        // Step not yet viewed
+  VIEWED             // Step viewed but not started
+  IN_PROGRESS        // Step in progress
+  VALIDATING         // Step being validated
+  COMPLETED          // Step successfully completed
+  SKIPPED            // Step was skipped
+  FAILED             // Step failed validation
+  BLOCKED            // Step blocked by dependencies
+}
+
+enum PersonaAssignmentMethod {
+  AI_INFERENCE       // Assigned by AI based on responses
+  EXPLICIT_CHOICE    // User explicitly chose persona
+  BEHAVIOR_ANALYSIS  // Based on observed behavior patterns
+  ADMIN_OVERRIDE     // Manually assigned by admin
+  A_B_TEST           // Assigned for A/B testing
+  DEFAULT            // Default assignment
+}
+
+enum AnalyticsAggregationType {
+  HOURLY             // Hourly aggregation
+  DAILY              // Daily aggregation
+  WEEKLY             // Weekly aggregation
+  MONTHLY            // Monthly aggregation
+  QUARTERLY          // Quarterly aggregation
+  REAL_TIME          // Real-time (no aggregation)
+}

@@ -1,0 +1,71 @@
+{
+  "name": "document-management",
+  "version": "1.0.0",
+  "purpose": "Handles document CRUD operations, viewing, and management for generated playbooks",
+  "status": "active",
+  "entryPoints": {
+    "primaryComponent": "./components/DocumentDashboard.tsx",
+    "viewerComponent": "./components/DocumentViewer.tsx",
+    "apiService": "./api/DocumentApi.ts",
+    "types": "./types/index.ts"
+  },
+  "dependencies": {
+    "internal": [
+      "export",
+      "profile-management"
+    ],
+    "external": [
+      "@/lib/prisma",
+      "@/lib/auth",
+      "@/lib/permissions"
+    ]
+  },
+  "components": {
+    "DocumentDashboard": {
+      "purpose": "Main dashboard for document listing and management",
+      "context": "Used in /dashboard page",
+      "complexity": "high"
+    },
+    "DocumentViewer": {
+      "purpose": "Read-only document display with export options", 
+      "context": "Used in /documents/[id] page",
+      "complexity": "medium"
+    },
+    "DocumentCard": {
+      "purpose": "Document preview card for dashboard grid",
+      "context": "Child component of DocumentDashboard",
+      "complexity": "low"
+    },
+    "DocumentListItem": {
+      "purpose": "Document list item for compact list view",
+      "context": "Alternative view in DocumentDashboard",
+      "complexity": "low"
+    },
+    "DocumentSidebar": {
+      "purpose": "Document navigation and metadata sidebar",
+      "context": "Used in DocumentViewer layout",
+      "complexity": "medium"
+    }
+  },
+  "apiEndpoints": {
+    "getAll": "GET /api/documents - Fetch user's documents",
+    "getById": "GET /api/documents/[id] - Fetch specific document",
+    "update": "PUT /api/documents/[id] - Update document metadata",
+    "delete": "DELETE /api/documents/[id] - Delete document"
+  },
+  "tokenWeight": "medium",
+  "agentPriority": "high",
+  "testCoverage": {
+    "api": "./api/__tests__/DocumentApi.test.ts",
+    "coverage": "75%"
+  },
+  "performance": {
+    "loadTime": "<2s",
+    "interaction": "<100ms",
+    "listRendering": "<500ms"
+  },
+  "security": {
+    "authorization": "User can only access own documents",
+    "permissions": "Read, update, delete own documents"
+  }
+}

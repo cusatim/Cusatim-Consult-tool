@@ -1,0 +1,103 @@
+{
+  "name": "playbook-creation",
+  "version": "1.0.0", 
+  "purpose": "Core feature for guided playbook creation through adaptive questionnaires and AI-powered content generation",
+  "status": "active",
+  "entryPoints": {
+    "primaryComponent": "./components/PlaybookCreator.tsx",
+    "questionForm": "./components/EnhancedQuestionForm.tsx",
+    "types": "./types/index.ts",
+    "enhancedTypes": "./types/enhanced.ts"
+  },
+  "dependencies": {
+    "internal": [
+      "document-management",
+      "export"
+    ],
+    "external": [
+      "@/lib/ai/services/ai-orchestrator.service",
+      "@/lib/ai/services/claude.service",
+      "@/lib/playbook-generator",
+      "@/lib/questions-data",
+      "@/lib/apollo-client"
+    ]
+  },
+  "components": {
+    "PlaybookCreator": {
+      "purpose": "Main orchestrator for playbook creation workflow",
+      "context": "Primary entry point for /create-playbook page",
+      "complexity": "high",
+      "dependencies": ["EnhancedQuestionForm", "PlaybookPreview"]
+    },
+    "EnhancedQuestionForm": {
+      "purpose": "Adaptive question form with AI-powered question routing",
+      "context": "Core interaction component within PlaybookCreator",
+      "complexity": "high",
+      "aiIntegration": true
+    },
+    "PlaybookPreview": {
+      "purpose": "Real-time preview of generated playbook content",
+      "context": "Side panel or modal within creation workflow",
+      "complexity": "medium"
+    },
+    "CompletedPlaybook": {
+      "purpose": "Final playbook display after generation completion",
+      "context": "Final step in creation workflow",
+      "complexity": "medium"
+    },
+    "GamificationPanel": {
+      "purpose": "Progress tracking and engagement elements",
+      "context": "Enhancement overlay for creation process",
+      "complexity": "low"
+    },
+    "EducationalTooltip": {
+      "purpose": "Contextual help and guidance tooltips",
+      "context": "Inline help throughout creation workflow",
+      "complexity": "low"
+    },
+    "ProfileOnboarding": {
+      "purpose": "First-time user guidance for playbook creation",
+      "context": "Onboarding flow for new users",
+      "complexity": "medium"
+    }
+  },
+  "aiIntegration": {
+    "services": [
+      "ai-orchestrator.service.ts",
+      "claude.service.ts", 
+      "question-routing.service.ts",
+      "adaptive-prompt.service.ts"
+    ],
+    "capabilities": [
+      "Adaptive question generation",
+      "Content enhancement",
+      "Dynamic flow routing",
+      "Context-aware prompting"
+    ]
+  },
+  "apiEndpoints": {
+    "generatePlaybook": "POST /api/playbooks/generate - AI-powered content generation",
+    "saveProgress": "POST /api/playbooks/progress - Save creation progress",
+    "getQuestions": "GET /api/questions/adaptive - Dynamic question loading"
+  },
+  "tokenWeight": "high",
+  "agentPriority": "critical",
+  "performance": {
+    "questionLoad": "<200ms",
+    "aiGeneration": "<5s",
+    "previewUpdate": "<100ms",
+    "finalGeneration": "<10s"
+  },
+  "complexity": {
+    "overall": "very-high",
+    "aiComponents": 8,
+    "totalComponents": 9,
+    "integrationPoints": 5
+  },
+  "userExperience": {
+    "target": "Non-technical business professionals",
+    "principle": "Progressive disclosure",
+    "interaction": "<100ms response time",
+    "guidance": "Contextual help throughout"
+  }
+}

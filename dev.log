@@ -1,0 +1,13 @@
+
+> my-v0-project@0.1.0 dev
+> next dev
+
+ ⚠ outputFileTracingRoot should be absolute, using: /Users/ronjohnson/Desktop/Playbook Builder/Consulting-Doc-Tool
+ ⚠ Port 3000 is in use by process 36063, using available port 3003 instead.
+   ▲ Next.js 15.5.2
+   - Local:        http://localhost:3003
+   - Network:      http://192.168.1.85:3003
+   - Environments: .env.local, .env
+
+ ✓ Starting...
+ ✓ Ready in 2.9s

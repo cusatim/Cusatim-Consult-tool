@@ -1,0 +1,74 @@
+{
+  "name": "export",
+  "version": "1.0.0",
+  "purpose": "Handles document export functionality in multiple formats (PDF, Word, Markdown)",
+  "status": "active",
+  "entryPoints": {
+    "primaryComponent": "./components/export-button.tsx",
+    "apiService": "./api/ExportApi.ts",
+    "operations": "./api/operations.ts",
+    "types": "./types/index.ts"
+  },
+  "dependencies": {
+    "internal": [
+      "document-management"
+    ],
+    "external": [
+      "@/lib/cloudflare-r2",
+      "@/lib/permissions"
+    ]
+  },
+  "components": {
+    "ExportButton": {
+      "purpose": "Trigger export operations with format selection",
+      "context": "Used in DocumentViewer and DocumentDashboard",
+      "complexity": "medium",
+      "formats": ["PDF", "Word", "Markdown"]
+    }
+  },
+  "exportFormats": {
+    "pdf": {
+      "library": "jsPDF or similar",
+      "use_case": "Professional document sharing",
+      "quality": "High fidelity"
+    },
+    "docx": {
+      "library": "docx.js or similar", 
+      "use_case": "Editable document collaboration",
+      "quality": "Native Word format"
+    },
+    "markdown": {
+      "library": "Native string processing",
+      "use_case": "Developer documentation, version control",
+      "quality": "Plain text with formatting"
+    }
+  },
+  "apiEndpoints": {
+    "exportPDF": "POST /api/export/pdf - Generate PDF export",
+    "exportWord": "POST /api/export/docx - Generate Word export", 
+    "exportMarkdown": "POST /api/export/md - Generate Markdown export"
+  },
+  "storage": {
+    "provider": "Cloudflare R2",
+    "temporaryUrls": "24-hour expiry",
+    "cleanup": "Automated cleanup service"
+  },
+  "tokenWeight": "low",
+  "agentPriority": "medium", 
+  "performance": {
+    "pdfGeneration": "<3s",
+    "wordGeneration": "<2s",
+    "markdownGeneration": "<500ms",
+    "downloadPrep": "<1s"
+  },
+  "security": {
+    "access": "Document owner only",
+    "temporaryLinks": "Signed URLs with expiry",
+    "cleanup": "Automatic file deletion"
+  },
+  "complexity": {
+    "overall": "low-medium",
+    "integrationPoints": 2,
+    "externalDependencies": 1
+  }
+}

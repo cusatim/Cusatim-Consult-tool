@@ -1,0 +1,252 @@
+# AI Questionnaire Schema Extensions - Phase 1A
+
+# User Profile for AI Personalization
+type UserProfile {
+  id: ID!
+  userId: ID!
+  user: User!
+  industry: String
+  role: String
+  organizationSize: String
+  techComfortLevel: Int
+  riskTolerance: Int
+  primaryGoals: [String!]!
+  challenges: [String!]!
+  preferences: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+# AI-Generated Question
+type Question {
+  id: ID!
+  text: String!
+  type: QuestionType!
+  category: String
+  aiPrompt: String
+  dependencies: JSON
+  metadata: JSON
+  order: Int
+  required: Boolean!
+  active: Boolean!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+# Questionnaire Session
+type QuestionnaireSession {
+  id: ID!
+  userProfile: UserProfile!
+  document: Document
+  status: SessionStatus!
+  currentQuestionIndex: Int!
+  totalQuestions: Int
+  completionRate: Float!
+  aiContext: JSON!
+  sessionMetadata: JSON
+  responses: [QuestionResponse!]!
+  startedAt: DateTime!
+  completedAt: DateTime
+  updatedAt: DateTime!
+}
+
+# Question Response
+type QuestionResponse {
+  id: ID!
+  session: QuestionnaireSession!
+  question: Question!
+  response: JSON!
+  confidence: Float
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+# AI Prompt Template
+type AIPromptTemplate {
+  id: ID!
+  name: String!
+  category: String!
+  template: String!
+  variables: [String!]!
+  conditions: JSON
+  version: String!
+  isActive: Boolean!
+  testGroup: String
+  performance: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+# AI Interaction Log
+type AIInteraction {
+  id: ID!
+  session: QuestionnaireSession!
+  template: AIPromptTemplate
+  prompt: String!
+  response: String!
+  model: String!
+  tokens: Int
+  latencyMs: Int
+  cost: Float
+  metadata: JSON
+  createdAt: DateTime!
+}
+
+# Context Summary
+type ContextSummary {
+  mainThemes: [String!]!
+  userGoals: [String!]!
+  challenges: [String!]!
+  preferences: JSON!
+  recommendations: [String!]!
+}
+
+# Next Question Result
+type NextQuestionResult {
+  question: Question
+  isGenerated: Boolean!
+  reason: String!
+  sessionComplete: Boolean!
+}
+
+# Enums
+enum QuestionType {
+  TEXT
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  SCALE
+  BOOLEAN
+  DATE
+  NUMBER
+  FILE_UPLOAD
+  MATRIX
+  RANKING
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  PAUSED
+  COMPLETED
+  ABANDONED
+  ERROR
+}
+
+# Input Types
+input CreateUserProfileInput {
+  industry: String
+  role: String
+  organizationSize: String
+  techComfortLevel: Int
+  riskTolerance: Int
+  primaryGoals: [String!]
+  challenges: [String!]
+  preferences: JSON
+}
+
+input UpdateUserProfileInput {
+  industry: String
+  role: String
+  organizationSize: String
+  techComfortLevel: Int
+  riskTolerance: Int
+  primaryGoals: [String!]
+  challenges: [String!]
+  preferences: JSON
+}
+
+input StartQuestionnaireInput {
+  userProfileId: ID
+  category: String
+  metadata: JSON
+}
+
+input SubmitResponseInput {
+  sessionId: ID!
+  questionId: ID!
+  response: JSON!
+  metadata: JSON
+}
+
+input CreatePromptTemplateInput {
+  name: String!
+  category: String!
+  template: String!
+  variables: [String!]!
+  conditions: JSON
+  version: String!
+  testGroup: String
+}
+
+input GenerateQuestionInput {
+  sessionId: ID!
+  category: String
+  specificTopic: String
+  questionType: QuestionType
+}
+
+# Queries
+extend type Query {
+  # User Profile
+  getUserProfile(userId: ID!): UserProfile
+  getCurrentUserProfile: UserProfile
+
+  # Questionnaire
+  getQuestionnaireSession(sessionId: ID!): QuestionnaireSession
+  getActiveQuestionnaireSessions: [QuestionnaireSession!]!
+  getSessionResponses(sessionId: ID!): [QuestionResponse!]!
+  
+  # Questions
+  getQuestion(id: ID!): Question
+  getQuestions(category: String, active: Boolean): [Question!]!
+  getNextQuestion(sessionId: ID!): NextQuestionResult!
+  
+  # Templates
+  getPromptTemplate(id: ID!): AIPromptTemplate
+  getPromptTemplates(category: String, isActive: Boolean): [AIPromptTemplate!]!
+  
+  # Context
+  getSessionContext(sessionId: ID!): JSON!
+  getContextSummary(sessionId: ID!): ContextSummary!
+  
+  # Analytics
+  getAIInteractions(sessionId: ID!): [AIInteraction!]!
+  getTemplatePerformance(templateId: ID!): JSON!
+}
+
+# Mutations
+extend type Mutation {
+  # User Profile
+  createUserProfile(input: CreateUserProfileInput!): UserProfile!
+  updateUserProfile(input: UpdateUserProfileInput!): UserProfile!
+  
+  # Questionnaire Session
+  startQuestionnaire(input: StartQuestionnaireInput!): QuestionnaireSession!
+  pauseQuestionnaire(sessionId: ID!): QuestionnaireSession!
+  resumeQuestionnaire(sessionId: ID!): QuestionnaireSession!
+  completeQuestionnaire(sessionId: ID!): QuestionnaireSession!
+  
+  # Responses
+  submitResponse(input: SubmitResponseInput!): QuestionResponse!
+  updateResponse(responseId: ID!, response: JSON!): QuestionResponse!
+  
+  # Questions
+  generateDynamicQuestion(input: GenerateQuestionInput!): Question!
+  skipQuestion(sessionId: ID!, questionId: ID!): NextQuestionResult!
+  
+  # Templates
+  createPromptTemplate(input: CreatePromptTemplateInput!): AIPromptTemplate!
+  updatePromptTemplate(id: ID!, input: CreatePromptTemplateInput!): AIPromptTemplate!
+  deactivatePromptTemplate(id: ID!): AIPromptTemplate!
+  
+  # Context
+  clearSessionContext(sessionId: ID!): Boolean!
+  exportSessionData(sessionId: ID!): JSON!
+}
+
+# Subscriptions (for future real-time features)
+extend type Subscription {
+  questionGenerated(sessionId: ID!): Question!
+  responseSubmitted(sessionId: ID!): QuestionResponse!
+  sessionUpdated(sessionId: ID!): QuestionnaireSession!
+}

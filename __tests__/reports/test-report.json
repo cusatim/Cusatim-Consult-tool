@@ -1,0 +1,81 @@
+{
+  "timestamp": "2025-09-07T02:57:49.179Z",
+  "testDuration": 0,
+  "performanceMetrics": {
+    "signup_time": 11758,
+    "onboarding_time": 3738,
+    "questionnaire_time": 3274,
+    "ai_generation_time": 2115
+  },
+  "testResults": {
+    "step1_signup": {
+      "status": "completed",
+      "details": [
+        "✅ Initial page loaded successfully",
+        "✅ Signup form accessed",
+        "✅ Name field filled",
+        "✅ Form filled with email: test_1757213852483@example.com",
+        "✅ Signup attempted, redirected to: http://localhost:3000/auth/signup"
+      ]
+    },
+    "step2_onboarding": {
+      "status": "completed",
+      "details": [
+        "✅ Accessed onboarding page directly"
+      ]
+    },
+    "step3_questionnaire": {
+      "status": "completed",
+      "details": [
+        "✅ Questionnaire element found: \"industry\"",
+        "✅ Industry selected"
+      ]
+    },
+    "step4_ai_generation": {
+      "status": "completed",
+      "details": [
+        "✅ Playbook area accessed: http://localhost:3000/dashboard",
+        "❌ No generate button found"
+      ]
+    },
+    "technical_validation": {
+      "status": "completed",
+      "details": [
+        "⚠️ Possible template content detected",
+        "⚠️ Error messages found on page",
+        "Console errors: 0",
+        "Network errors: 0"
+      ]
+    },
+    "content_quality": {
+      "status": "completed",
+      "details": [
+        "Found 1 headings",
+        "Found 4 content paragraphs",
+        "Sample heading: \"Welcome to Playbook Builder!\"",
+        "Sample content: \"To best utilize this app, let's start by creating your profile....\""
+      ]
+    },
+    "user_experience": {
+      "status": "completed",
+      "details": [
+        "✅ Tablet view captured",
+        "✅ Mobile view captured"
+      ]
+    }
+  },
+  "screenshots": [
+    "01_initial_page.png",
+    "02_signup_form.png",
+    "03_after_signup.png",
+    "04_onboarding_start.png",
+    "05_onboarding_step_1.png",
+    "06_questionnaire_start.png",
+    "07_questionnaire_filled.png",
+    "08_playbook_area.png",
+    "09_generation_progress.png",
+    "10_final_playbook.png",
+    "11_tablet_view.png",
+    "12_mobile_view.png"
+  ]
+}

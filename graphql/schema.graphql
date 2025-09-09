@@ -1,0 +1,277 @@
+# Playbook Builder - GraphQL Schema
+# Based on MVP Production Roadmap Phase 2.1
+
+# Custom Scalars
+scalar DateTime
+scalar JSON
+
+# User Management
+type User {
+  id: ID!
+  email: String!
+  name: String
+  image: String
+  organizations: [Organization!]!
+  documents: [Document!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+# Organization/Workspace
+type Organization {
+  id: ID!
+  name: String!
+  owner: User!
+  members: [User!]!
+  documents: [Document!]!
+  createdAt: DateTime!
+}
+
+# Core Document Entity
+type Document {
+  id: ID!
+  title: String!
+  type: DocumentType!
+  status: DocumentStatus!
+  content: JSON
+  progress: Int!
+  owner: User!
+  collaborators: [User!]!
+  organization: Organization
+  versions: [DocumentVersion!]!
+  tags: [String!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type DocumentVersion {
+  id: ID!
+  version: Int!
+  content: JSON!
+  changes: String
+  createdBy: User!
+  createdAt: DateTime!
+}
+
+# Workstream Management
+type Workstream {
+  id: ID!
+  title: String!
+  description: String
+  status: WorkstreamStatus!
+  steps: [WorkstreamStep!]!
+  owner: User!
+  collaborators: [User!]!
+  progress: Int!
+  tags: [String!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type WorkstreamStep {
+  id: ID!
+  title: String!
+  description: String
+  status: StepStatus!
+  assignee: User
+  dueDate: DateTime
+  dependencies: [String!]!
+  resources: [String!]!
+}
+
+# Collaboration
+type Collaboration {
+  id: ID!
+  user: User!
+  document: Document!
+  role: CollaborationRole!
+  createdAt: DateTime!
+}
+
+# Search Results
+union SearchResult = Document | Workstream
+
+# Export Response
+type ExportResponse {
+  fileUrl: String!
+  filename: String!
+  format: ExportFormat!
+  expiresAt: DateTime!
+}
+
+# Export Format Enum
+enum ExportFormat {
+  PDF
+  MARKDOWN
+  JSON
+}
+
+# Enums
+enum DocumentType {
+  PLAYBOOK
+  WORKSTREAM
+  POLICY
+  STRATEGY
+  RUN_OF_SHOW
+}
+
+enum DocumentStatus {
+  DRAFT
+  REVIEW
+  ACTIVE
+  UPDATING
+  ARCHIVED
+}
+
+enum WorkstreamStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  ON_HOLD
+}
+
+enum StepStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  BLOCKED
+}
+
+enum CollaborationRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+# Input Types
+input CreateDocumentInput {
+  title: String!
+  type: DocumentType!
+  content: JSON
+  organizationId: ID
+  tags: [String!]
+}
+
+input UpdateDocumentInput {
+  title: String
+  content: JSON
+  status: DocumentStatus
+  tags: [String!]
+}
+
+input DocumentFilter {
+  status: [DocumentStatus!]
+  type: [DocumentType!]
+  search: String
+  tags: [String!]
+  organizationId: ID
+}
+
+input CreateWorkstreamInput {
+  title: String!
+  description: String
+  steps: JSON
+  organizationId: ID
+  tags: [String!]
+}
+
+input UpdateWorkstreamInput {
+  title: String
+  description: String
+  status: WorkstreamStatus
+  steps: JSON
+  tags: [String!]
+}
+
+input WorkstreamFilter {
+  status: [WorkstreamStatus!]
+  search: String
+  tags: [String!]
+  organizationId: ID
+}
+
+input CreateOrganizationInput {
+  name: String!
+}
+
+# Profile Management Input Types
+input UpdateProfileInput {
+  name: String
+  email: String
+  image: String
+}
+
+input ChangePasswordInput {
+  currentPassword: String!
+  newPassword: String!
+}
+
+# Profile Management Response Types
+type UpdateProfileResponse {
+  success: Boolean!
+  message: String!
+  user: User
+}
+
+type ChangePasswordResponse {
+  success: Boolean!
+  message: String!
+}
+
+# Queries
+type Query {
+  # User Queries
+  me: User
+  user(id: ID!): User
+  
+  # Document Queries
+  documents(filter: DocumentFilter): [Document!]!
+  document(id: ID!): Document
+  
+  # Workstream Queries
+  workstreams(filter: WorkstreamFilter): [Workstream!]!
+  workstream(id: ID!): Workstream
+  
+  # Organization Queries
+  organizations: [Organization!]!
+  organization(id: ID!): Organization
+  
+  # Search
+  searchContent(query: String!, types: [DocumentType!]): [SearchResult!]!
+}
+
+# Mutations
+type Mutation {
+  # Profile Management
+  updateProfile(input: UpdateProfileInput!): UpdateProfileResponse!
+  changePassword(input: ChangePasswordInput!): ChangePasswordResponse!
+  
+  # Document Operations
+  createDocument(input: CreateDocumentInput!): Document!
+  updateDocument(id: ID!, input: UpdateDocumentInput!): Document!
+  deleteDocument(id: ID!): Boolean!
+  duplicateDocument(id: ID!): Document!
+  
+  # Workstream Operations
+  createWorkstream(input: CreateWorkstreamInput!): Workstream!
+  updateWorkstream(id: ID!, input: UpdateWorkstreamInput!): Workstream!
+  deleteWorkstream(id: ID!): Boolean!
+  
+  # Organization Operations
+  createOrganization(input: CreateOrganizationInput!): Organization!
+  
+  # Collaboration
+  addCollaborator(documentId: ID!, userId: ID!, role: CollaborationRole!): Boolean!
+  removeCollaborator(documentId: ID!, userId: ID!): Boolean!
+  
+  # Export Operations
+  exportDocument(id: ID!, format: ExportFormat!): ExportResponse!
+  exportWorkstream(id: ID!, format: ExportFormat!): ExportResponse!
+}
+
+# Subscriptions for real-time updates
+type Subscription {
+  documentUpdated(id: ID!): Document!
+  collaborationAdded(documentId: ID!): Collaboration!
+  workstreamUpdated(id: ID!): Workstream!
+}

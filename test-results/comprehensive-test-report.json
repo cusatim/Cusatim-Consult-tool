@@ -1,0 +1,90 @@
+{
+  "timestamp": "2025-09-07T02:50:49.652Z",
+  "testSummary": {
+    "scenario2Pass": 2,
+    "scenario2Total": 5,
+    "scenario3Pass": 1,
+    "scenario3Total": 5
+  },
+  "results": {
+    "scenario2": {
+      "name": "Dashboard Experience Testing",
+      "tests": [
+        {
+          "name": "Loading States Present",
+          "passed": false,
+          "details": "Found 0 loading indicators"
+        },
+        {
+          "name": "No Hardcoded Placeholder Values",
+          "passed": true,
+          "details": "No hardcoded values detected"
+        },
+        {
+          "name": "Dashboard Stats API Called",
+          "passed": false,
+          "details": "Found 0 API calls to dashboard stats"
+        },
+        {
+          "name": "API Requests Successful",
+          "passed": true,
+          "details": "All API requests successful"
+        },
+        {
+          "name": "Real Data Metrics Present",
+          "passed": false,
+          "details": "Found metrics: "
+        }
+      ],
+      "screenshots": [
+        "dashboard-initial.png",
+        "dashboard-final.png"
+      ],
+      "networkRequests": [],
+      "performanceMetrics": {
+        "navigationTime": 4162,
+        "networkRequestCount": 12,
+        "loadTime": "Measured during navigation"
+      }
+    },
+    "scenario3": {
+      "name": "AI Quality Check Testing",
+      "tests": [
+        {
+          "name": "AI Generation Indicators Present",
+          "passed": false,
+          "details": "Found 0 AI-related elements"
+        },
+        {
+          "name": "Playbook Creation Flow Accessible",
+          "passed": false,
+          "details": "Found 0 creation buttons, flow accessible: false"
+        },
+        {
+          "name": "Claude API Integration Active",
+          "passed": false,
+          "details": "Found 0 potential AI API calls"
+        },
+        {
+          "name": "Authentication Flow Present",
+          "passed": true,
+          "details": "Found 1 authentication requests"
+        },
+        {
+          "name": "Professional Content Quality",
+          "passed": false,
+          "details": "Professional terms: 0, Generic terms: 16"
+        }
+      ],
+      "screenshots": [
+        "templates-page.png",
+        "scenario3-final.png"
+      ],
+      "networkRequests": [],
+      "performanceMetrics": {
+        "totalRequests": 12,
+        "aiRequests": 0
+      }
+    }
+  }
+}

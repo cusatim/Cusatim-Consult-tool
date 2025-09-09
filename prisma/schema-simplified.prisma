@@ -1,0 +1,541 @@
+// Playbook Builder - EMERGENCY SIMPLIFIED Database Schema
+// Optimized for Neon PostgreSQL with 0.5GB limit
+// Complexity reduced by 80% while preserving architectural foundation
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Core User Management
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  email         String    @unique
+  name          String?
+  password      String?   // For email/password authentication
+  image         String?   // For OAuth profile images
+  emailVerified DateTime? // NextAuth requirement
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Essential onboarding tracking
+  onboardingCompleted Boolean @default(false)
+  firstTimeUser Boolean @default(true)
+
+  // Owned organizations
+  ownedOrganizations Organization[] @relation("OrganizationOwner")
+  
+  // Member of organizations  
+  organizations OrganizationMember[]
+
+  // Owned documents
+  ownedDocuments Document[] @relation("DocumentOwner")
+  
+  // Collaborated documents
+  collaborations Collaboration[]
+
+  // Owned workstreams
+  ownedWorkstreams Workstream[] @relation("WorkstreamOwner")
+  
+  // Document versions created
+  createdVersions DocumentVersion[]
+
+  // Document permissions
+  documentPermissions DocumentPermission[] @relation("DocumentPermissions")
+  grantedPermissions  DocumentPermission[] @relation("GrantedPermissions")
+
+  // NextAuth.js relations
+  accounts Account[]
+  sessions Session[]
+
+  // Audit logs
+  auditLogs AuditLog[]
+
+  // Simplified user profile
+  userProfile UserProfile?
+
+  // Performance indexes
+  @@index([email], map: "idx_users_email")
+  @@index([createdAt], map: "idx_users_created")
+  @@index([updatedAt], map: "idx_users_updated")
+  @@map("users")
+}
+
+// Simplified User Profile - Essential fields only
+model UserProfile {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @db.Uuid  
+  industry         String?
+  role             String?
+  organizationSize String?
+  techComfortLevel Int?     @default(5)
+  completedSteps   String[] @default([])
+  preferences      Json?    @db.JsonB
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionnaireSessions QuestionnaireSession[]
+  
+  @@index([userId])
+  @@map("user_profiles")
+}
+
+// Organization/Workspace Management
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  ownerId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  // Relations
+  owner     User                   @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members   OrganizationMember[]
+  documents Document[]
+  workstreams Workstream[]
+
+  @@map("organizations")
+}
+
+// Organization membership with enhanced roles
+model OrganizationMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  organizationId String   @db.Uuid
+  role           OrgRole  @default(MEMBER)
+  joinedAt       DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  // Relations
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@map("organization_members")
+}
+
+// Document-level permissions for fine-grained access control
+model DocumentPermission {
+  id           String        @id @default(uuid()) @db.Uuid
+  userId       String        @db.Uuid
+  documentId   String        @db.Uuid
+  permission   DocPermission @default(VIEWER)
+  grantedBy    String        @db.Uuid
+  grantedAt    DateTime      @default(now())
+
+  // Relations
+  user     User     @relation("DocumentPermissions", fields: [userId], references: [id], onDelete: Cascade)
+  document Document @relation("DocumentPermissions", fields: [documentId], references: [id], onDelete: Cascade)
+  granter  User     @relation("GrantedPermissions", fields: [grantedBy], references: [id])
+
+  @@unique([userId, documentId])
+  @@index([userId])
+  @@index([documentId])
+  @@map("document_permissions")
+}
+
+// Core Document Entity - supports all document types
+model Document {
+  id             String     @id @default(uuid()) @db.Uuid
+  title          String     @db.VarChar(500)
+  description    String?    @db.Text
+  slug           String?    @unique @db.VarChar(100)
+  type           DocumentType
+  status         DocumentStatus @default(DRAFT)
+  isPublic       Boolean    @default(false)
+  content        Json?      @db.JsonB
+  progress       Int        @default(0)
+  ownerId        String     @db.Uuid
+  organizationId String?    @db.Uuid
+  tags           String[]   @default([])
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  deletedAt      DateTime?
+
+  // Relations
+  owner          User                   @relation("DocumentOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  organization   Organization?          @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  collaborations Collaboration[]
+  versions       DocumentVersion[]
+  permissions    DocumentPermission[]   @relation("DocumentPermissions")
+  questionnaireSessions QuestionnaireSession[]
+
+  // Performance indexes for common query patterns
+  @@index([ownerId])
+  @@index([organizationId])
+  @@index([status], map: "idx_documents_status")
+  @@index([type], map: "idx_documents_type")
+  @@index([isPublic, status], map: "idx_documents_public_status")
+  @@index([slug], map: "idx_documents_slug")
+  @@index([createdAt], map: "idx_documents_created")
+  @@index([updatedAt], map: "idx_documents_updated")
+  @@index([organizationId, status], map: "idx_documents_org_status")
+  @@index([ownerId, status], map: "idx_documents_owner_status")
+  @@index([isPublic, updatedAt], map: "idx_documents_public_updated")
+  @@map("documents")
+}
+
+// Document collaboration management
+model Collaboration {
+  id         String            @id @default(uuid()) @db.Uuid
+  userId     String            @db.Uuid
+  documentId String            @db.Uuid
+  role       CollaborationRole @default(VIEWER)
+  createdAt  DateTime          @default(now())
+
+  // Relations
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, documentId])
+  @@index([userId])
+  @@index([documentId])
+  @@map("collaborations")
+}
+
+// Document version history
+model DocumentVersion {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String   @db.Uuid
+  version    Int
+  content    Json     @db.JsonB
+  changes    String?  @db.Text
+  createdBy  String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  // Relations
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  creator  User     @relation(fields: [createdBy], references: [id])
+
+  @@unique([documentId, version])
+  @@map("document_versions")
+}
+
+// Workstream Management - separate from documents for specialized handling
+model Workstream {
+  id             String        @id @default(uuid()) @db.Uuid
+  title          String        @db.VarChar(500)
+  description    String?       @db.Text
+  status         WorkstreamStatus @default(DRAFT)
+  steps          Json          @default("[]") @db.JsonB
+  progress       Int           @default(0)
+  ownerId        String        @db.Uuid
+  organizationId String?       @db.Uuid
+  tags           String[]      @default([])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  // Relations
+  owner        User          @relation("WorkstreamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId])
+  @@index([organizationId])
+  @@map("workstreams")
+}
+
+// AI Questionnaire Models - Phase 1A (Preserved)
+
+// AI-Generated Questions with metadata
+model Question {
+  id           String           @id @default(uuid()) @db.Uuid
+  text         String           @db.Text
+  type         QuestionType
+  category     String?          @db.VarChar(100)
+  aiPrompt     String?          @db.Text // The prompt used to generate this question
+  dependencies Json?            @db.JsonB // Question dependencies and conditions
+  metadata     Json?            @db.JsonB // Additional metadata
+  order        Int?
+  required     Boolean          @default(false)
+  active       Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  // Relations
+  responses    QuestionResponse[]
+  templateQuestions TemplateQuestion[]
+
+  @@index([type])
+  @@index([category])
+  @@index([active])
+  @@map("questions")
+}
+
+// Questionnaire Session with AI Context
+model QuestionnaireSession {
+  id              String           @id @default(uuid()) @db.Uuid
+  userProfileId   String           @db.Uuid
+  documentId      String?          @db.Uuid // Optional link to resulting document
+  status          SessionStatus    @default(IN_PROGRESS)
+  currentQuestionIndex Int         @default(0)
+  totalQuestions  Int?
+  completionRate  Float           @default(0)
+  aiContext       Json            @db.JsonB // Preserved AI context across session
+  sessionMetadata Json?           @db.JsonB // Additional session data
+  startedAt       DateTime        @default(now())
+  completedAt     DateTime?
+  updatedAt       DateTime        @updatedAt
+
+  // Relations
+  userProfile     UserProfile      @relation(fields: [userProfileId], references: [id], onDelete: Cascade)
+  document        Document?        @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  responses       QuestionResponse[]
+  aiInteractions  AIInteraction[]
+
+  @@index([userProfileId])
+  @@index([status])
+  @@index([startedAt])
+  @@map("questionnaire_sessions")
+}
+
+// Question Responses tracking
+model QuestionResponse {
+  id         String               @id @default(uuid()) @db.Uuid
+  sessionId  String               @db.Uuid
+  questionId String               @db.Uuid
+  response   Json                 @db.JsonB // Flexible response format
+  confidence Float?               // AI confidence in understanding response
+  metadata   Json?                @db.JsonB
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  // Relations
+  session    QuestionnaireSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question   Question             @relation(fields: [questionId], references: [id])
+
+  @@unique([sessionId, questionId])
+  @@index([sessionId])
+  @@index([questionId])
+  @@map("question_responses")
+}
+
+// AI Prompt Templates with versioning
+model AIPromptTemplate {
+  id          String             @id @default(uuid()) @db.Uuid
+  name        String             @unique @db.VarChar(200)
+  category    String             @db.VarChar(100)
+  template    String             @db.Text
+  variables   String[]           @default([]) // List of variable names
+  conditions  Json?              @db.JsonB // Conditional logic for template
+  version     String             @db.VarChar(20)
+  isActive    Boolean            @default(true)
+  testGroup   String?            @db.VarChar(50) // For A/B testing
+  performance Json?              @db.JsonB // Performance metrics
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  // Relations
+  templateQuestions TemplateQuestion[]
+  aiInteractions   AIInteraction[]
+
+  @@index([name])
+  @@index([category])
+  @@index([isActive])
+  @@index([testGroup])
+  @@map("ai_prompt_templates")
+}
+
+// Link between templates and questions
+model TemplateQuestion {
+  id         String           @id @default(uuid()) @db.Uuid
+  templateId String           @db.Uuid
+  questionId String           @db.Uuid
+  order      Int
+
+  // Relations
+  template   AIPromptTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  question   Question         @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, questionId])
+  @@index([templateId])
+  @@index([questionId])
+  @@map("template_questions")
+}
+
+// AI Interaction logging for analysis
+model AIInteraction {
+  id           String               @id @default(uuid()) @db.Uuid
+  sessionId    String               @db.Uuid
+  templateId   String?              @db.Uuid
+  prompt       String               @db.Text
+  response     String               @db.Text
+  model        String               @db.VarChar(50)
+  tokens       Int?
+  latencyMs    Int?
+  cost         Float?
+  metadata     Json?                @db.JsonB
+  createdAt    DateTime             @default(now())
+
+  // Relations
+  session      QuestionnaireSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  template     AIPromptTemplate?    @relation(fields: [templateId], references: [id])
+
+  @@index([sessionId])
+  @@index([templateId])
+  @@index([createdAt])
+  @@map("ai_interactions")
+}
+
+// NextAuth.js Models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String   @db.Uuid
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verificationtokens")
+}
+
+// Security audit logging
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @db.Uuid
+  action     String   @db.VarChar(100)
+  resource   String   @db.VarChar(100)
+  resourceId String?  @db.Uuid
+  ip         String?  @db.VarChar(45)
+  userAgent  String?  @db.Text
+  success    Boolean  @default(true)
+  error      String?  @db.Text
+  metadata   Json?    @db.JsonB
+  timestamp  DateTime @default(now())
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([timestamp])
+  @@index([success])
+  @@map("audit_logs")
+}
+
+// Essential Enums - Lightweight and preserved
+enum DocumentType {
+  PLAYBOOK
+  WORKSTREAM
+  POLICY
+  STRATEGY
+}
+
+enum DocumentStatus {
+  DRAFT
+  REVIEW
+  ACTIVE
+  PUBLISHED
+  UPDATING
+  ARCHIVED
+}
+
+enum WorkstreamStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  ON_HOLD
+}
+
+enum CollaborationRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum DocPermission {
+  OWNER
+  EDITOR
+  COMMENTER
+  VIEWER
+}
+
+// AI Questionnaire Enums
+enum QuestionType {
+  TEXT
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  SCALE
+  BOOLEAN
+  DATE
+  NUMBER
+  FILE_UPLOAD
+  MATRIX
+  RANKING
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  PAUSED
+  COMPLETED
+  ABANDONED
+  ERROR
+}
+
+// ============================================================================
+// PHASE-1-READY: Complex Onboarding Models (Available for Future Activation)
+// ============================================================================
+
+/*
+When ready to activate Phase 1, uncomment and migrate these models:
+
+- OnboardingFlow: Advanced flow definitions with A/B testing
+- OnboardingStep: Detailed step configuration with dependencies
+- OnboardingSession: User journey tracking with metrics
+- OnboardingProgress: Step-by-step validation and timing
+- OnboardingEvent: Detailed analytics and funnel tracking
+- TemplatePreference: User template preferences and usage
+- MilestoneAchievement: Achievement tracking with gamification
+- PersonaMapping: AI-powered persona assignment
+- TemplateRecommendation: Personalized template recommendations
+- OnboardingFlowAnalytics: Pre-computed flow performance metrics
+- OnboardingStepAnalytics: Step-level optimization data
+- OnboardingFunnelAnalytics: Conversion funnel analysis
+- OnboardingVariant: A/B test variant tracking
+
+All supporting enums are preserved and ready:
+- OnboardingFlowType, PersonaType, OnboardingEventType
+- MilestoneType, ProcessMaturityLevel, CommunicationStyle
+- LearningPreference, OnboardingStepType, OnboardingSessionStatus
+- OnboardingProgressStatus, PersonaAssignmentMethod, AnalyticsAggregationType
+
+Estimated activation effort: 2-4 hours for migration + testing
+*/

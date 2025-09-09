@@ -1,0 +1,141 @@
+{
+  "testSuite": "Playbook Builder Claude AI Integration E2E Test",
+  "timestamp": "2025-09-07T05:48:37.666Z",
+  "testResults": [
+    {
+      "test": "Homepage Load",
+      "status": "FAIL",
+      "details": "Unexpected title: v0 App",
+      "timestamp": "2025-09-07T05:46:59.994Z",
+      "screenshot": null
+    },
+    {
+      "test": "Navigate to Sign Up",
+      "status": "PASS",
+      "details": "Successfully navigated to sign up page",
+      "timestamp": "2025-09-07T05:47:02.277Z",
+      "screenshot": null
+    },
+    {
+      "test": "Sign Up Process",
+      "status": "PASS",
+      "details": "Account created with email: test-1757224022278@example.com",
+      "timestamp": "2025-09-07T05:47:03.921Z",
+      "screenshot": null
+    },
+    {
+      "test": "Onboarding Flow",
+      "status": "SKIP",
+      "details": "No onboarding flow detected",
+      "timestamp": "2025-09-07T05:47:03.922Z",
+      "screenshot": null
+    },
+    {
+      "test": "Dashboard Access",
+      "status": "PASS",
+      "details": "Dashboard loaded with expected elements",
+      "timestamp": "2025-09-07T05:47:36.654Z",
+      "screenshot": null
+    },
+    {
+      "test": "Playbook Creation Navigation",
+      "status": "PASS",
+      "details": "Successfully navigated to playbook creation",
+      "timestamp": "2025-09-07T05:47:50.220Z",
+      "screenshot": null
+    },
+    {
+      "test": "Form Filling",
+      "status": "PASS",
+      "details": "Playbook creation form filled with test data",
+      "timestamp": "2025-09-07T05:47:50.390Z",
+      "screenshot": null
+    },
+    {
+      "test": "AI Generation Submit",
+      "status": "WARN",
+      "details": "Loading state not detected: page.waitForSelector: Unexpected token \"=\" while parsing css selector \".loading,.spinner,[data-testid=\"loading\"],text=Generating,text=Creating,text=Please wait\". Did you mean to CSS.escape it?\nCall log:\n\u001b[2m  - waiting for .loading,.spinner,[data-testid=\"loading\"],text=Generating,text=Creating,text=Please wait to be visible\u001b[22m\n",
+      "timestamp": "2025-09-07T05:48:00.910Z",
+      "screenshot": null
+    },
+    {
+      "test": "AI Content Quality",
+      "status": "FAIL",
+      "details": "Content appears to be static/template-based (AI indicators: 0, Template indicators: 0)",
+      "timestamp": "2025-09-07T05:48:04.007Z",
+      "screenshot": null
+    },
+    {
+      "test": "Content Structure",
+      "status": "WARN",
+      "details": "Only 0 content sections found",
+      "timestamp": "2025-09-07T05:48:04.012Z",
+      "screenshot": null
+    },
+    {
+      "test": "Healthcare Consultant AI Generation",
+      "status": "FAIL",
+      "details": "Error: page.goto: net::ERR_ABORTED at http://localhost:3003/create\nCall log:\n\u001b[2m  - navigating to \"http://localhost:3003/create\", waiting until \"load\"\u001b[22m\n",
+      "timestamp": "2025-09-07T05:48:04.979Z",
+      "screenshot": null
+    },
+    {
+      "test": "Financial Services Expert AI Generation",
+      "status": "FAIL",
+      "details": "Error: page.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('button:has-text(\"Generate\"), button[type=\"submit\"]')\u001b[22m\n",
+      "timestamp": "2025-09-07T05:48:37.665Z",
+      "screenshot": null
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "01-homepage",
+      "description": "Application homepage",
+      "filepath": "/Users/ronjohnson/Desktop/Playbook Builder/Consulting-Doc-Tool/test-screenshots/screenshot-2025-09-07T05-46-59-909Z-01-homepage.png",
+      "timestamp": "2025-09-07T05-46-59-909Z"
+    },
+    {
+      "name": "02-signup-page",
+      "description": "Sign up page",
+      "filepath": "/Users/ronjohnson/Desktop/Playbook Builder/Consulting-Doc-Tool/test-screenshots/screenshot-2025-09-07T05-47-02-201Z-02-signup-page.png",
+      "timestamp": "2025-09-07T05-47-02-201Z"
+    },
+    {
+      "name": "03-signup-complete",
+      "description": "Sign up process completed",
+      "filepath": "/Users/ronjohnson/Desktop/Playbook Builder/Consulting-Doc-Tool/test-screenshots/screenshot-2025-09-07T05-47-03-849Z-03-signup-complete.png",
+      "timestamp": "2025-09-07T05-47-03-849Z"
+    },
+    {
+      "name": "06-dashboard",
+      "description": "Dashboard accessed",
+      "filepath": "/Users/ronjohnson/Desktop/Playbook Builder/Consulting-Doc-Tool/test-screenshots/screenshot-2025-09-07T05-47-36-545Z-06-dashboard.png",
+      "timestamp": "2025-09-07T05-47-36-545Z"
+    },
+    {
+      "name": "07-playbook-creation",
+      "description": "Playbook creation page",
+      "filepath": "/Users/ronjohnson/Desktop/Playbook Builder/Consulting-Doc-Tool/test-screenshots/screenshot-2025-09-07T05-47-50-115Z-07-playbook-creation.png",
+      "timestamp": "2025-09-07T05-47-50-115Z"
+    },
+    {
+      "name": "08-form-filled",
+      "description": "Playbook creation form filled",
+      "filepath": "/Users/ronjohnson/Desktop/Playbook Builder/Consulting-Doc-Tool/test-screenshots/screenshot-2025-09-07T05-47-50-229Z-08-form-filled.png",
+      "timestamp": "2025-09-07T05-47-50-229Z"
+    },
+    {
+      "name": "10-ai-generated-content",
+      "description": "AI-generated playbook content",
+      "filepath": "/Users/ronjohnson/Desktop/Playbook Builder/Consulting-Doc-Tool/test-screenshots/screenshot-2025-09-07T05-48-03-914Z-10-ai-generated-content.png",
+      "timestamp": "2025-09-07T05-48-03-914Z"
+    }
+  ],
+  "summary": {
+    "total": 12,
+    "passed": 5,
+    "failed": 4,
+    "warnings": 2,
+    "skipped": 1
+  }
+}
